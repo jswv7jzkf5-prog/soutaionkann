@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="相対音感">
+  <meta name="theme-color" content="#0e1116">
+  <title>相対音感トレーニング</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230e1116'/%3E%3Crect x='8' y='18' width='48' height='30' rx='3' fill='%23e8edf4' stroke='%234fb3a9' stroke-width='2'/%3E%3Crect x='17' y='18' width='6' height='18' fill='%23181e28'/%3E%3Crect x='26' y='18' width='6' height='18' fill='%23181e28'/%3E%3Crect x='41' y='18' width='6' height='18' fill='%23181e28'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 縦画面ロックオーバーレイ（iOS Safariでは回転強制APIが効かないため安全に制御） -->
+  <div id="portrait-lock" class="portrait-lock" aria-hidden="true">
+    <div class="portrait-lock-card">
+      <div class="rotate-icon" aria-hidden="true">
+        <span class="rotate-phone"></span>
+      </div>
+      <h2>横向きにして使用してください</h2>
+      <p>このアプリは鍵盤の誤タップ防止と効率的な操作のため、<strong>横画面（ランドスケープ）専用</strong>です。</p>
+      <p class="muted-note">※端末の「画面の向きをロック」がONになっている場合は解除して横に傾けてください。</p>
+    </div>
+  </div>
+
+  <!-- 初回スタート / 音声アンロックオーバーレイ（iOS Safari AudioContextアンロック必須対策） -->
+  <div id="start-overlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="start-title">
+    <div class="start-card">
+      <h1 id="start-title">相対音感トレーニング</h1>
+      <p class="start-sub">耳コピ・コード進行・度数・インターバルを効率的に鍛える実践専用アプリ</p>
+      <div class="start-specs">
+        <span>◎ / △ / × 速度判定</span>
+        <span>弱点優先出題</span>
+        <span>実録サンプル / 内蔵合成</span>
+      </div>
+      <button id="btn-start-app" class="btn btn-primary btn-lg" type="button">
+        音を有効にして開始
+      </button>
+      <p class="start-note">※ iPhoneでは本体サイドの消音スイッチ（マナーモード）をOFFにしてください。</p>
+    </div>
+  </div>
+
+  <!-- アプリ本体 -->
+  <div id="app-shell" class="app-shell">
+    <!-- ヘッダ（常設・コンパクト） -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-title">相対音感</div>
+        <nav class="mode-tabs" aria-label="トレーニングモード">
+          <button class="mode-tab is-active" data-mode="degree" type="button">度数</button>
+          <button class="mode-tab" data-mode="interval" type="button">音程</button>
+          <button class="mode-tab" data-mode="chord" type="button">コード</button>
+          <button class="mode-tab" data-mode="dictation" type="button">聴音</button>
+        </nav>
+      </div>
+
+      <div class="topbar-center">
+        <span id="key-badge" class="status-badge key-badge">Key: C 長調</span>
+        <span id="audio-status-badge" class="status-badge audio-badge" title="現在の音源エンジン状態">
+          <span id="audio-mode-dot" class="status-dot"></span>
+          <span id="audio-mode-text">内蔵合成（フォールバック）</span>
+          <span id="audio-progress-wrap" class="audio-progress-wrap hidden">
+            <span id="audio-progress-bar" class="audio-progress-bar"></span>
+          </span>
+        </span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="master-vol-wrap" title="マスター音量">
+          <label for="header-master-vol" class="sr-only">マスター音量</label>
+          <span class="vol-label">音量</span>
+          <input id="header-master-vol" type="range" min="0" max="1" step="0.02" value="0.8">
+        </div>
+        <nav class="view-tabs" aria-label="画面切替">
+          <button class="view-tab is-active" data-view="practice" type="button">練習</button>
+          <button class="view-tab" data-view="drill" type="button">ドリル</button>
+          <button class="view-tab" data-view="analytics" type="button">分析</button>
+          <button class="view-tab" data-view="settings" type="button">設定</button>
+        </nav>
+        <button id="btn-theme-toggle" class="btn btn-ghost btn-sm" type="button" title="ダーク/ライト切替">明暗</button>
+      </div>
+    </header>
+
+    <!-- iOS消音スイッチ案内バナー（控えめ・閉じられる） -->
+    <div id="ios-mute-banner" class="mute-banner hidden" role="status">
+      <span>iPhone / iPad：本体サイドの消音スイッチ（マナーモード）がONだと音が出ない場合があります。</span>
+      <button id="btn-dismiss-mute" class="btn-icon-close" type="button" aria-label="案内を閉じる">×</button>
+    </div>
+
+    <!-- メインコンテンツ領域 -->
+    <main class="main-container">
+      <!-- ==================== 練習画面 ==================== -->
+      <section id="view-practice" class="view-panel is-active">
+        <!-- 上半分：クイック設定・問題/結果・回答パネル・操作ボタン -->
+        <div class="practice-top">
+          <!-- クイック設定バー（頻出設定を1行で即切替） -->
+          <div id="quick-bar" class="quick-bar"></div>
+
+          <!-- 中央ステータス＆回答エリア -->
+          <div class="quiz-workspace">
+            <!-- 左：問題ステータス＆結果フィードバック -->
+            <div class="quiz-status-col">
+              <div class="session-mini-stats">
+                <span id="session-count-label">問題: 0</span>
+                <span id="session-fast-label">◎ 0</span>
+                <span id="session-slow-label">△ 0</span>
+                <span id="session-wrong-label">× 0</span>
+                <span id="live-timer" class="live-timer">0.0s</span>
+              </div>
+
+              <div id="question-banner" class="question-banner">
+                <div id="question-main-text" class="question-main-text">開始ボタンまたは「出題」を押してください</div>
+                <div id="question-sub-text" class="question-sub-text">ショートカット: Space=リプレイ / Enter=確定・次へ / C=カデンツ</div>
+              </div>
+
+              <div id="feedback-box" class="feedback-box hidden" role="status" aria-live="polite">
+                <div class="feedback-head">
+                  <span id="feedback-badge" class="grade-badge"></span>
+                  <span id="feedback-time" class="feedback-time"></span>
+                </div>
+                <div id="feedback-detail" class="feedback-detail"></div>
+              </div>
+            </div>
+
+            <!-- 右：入力スロット・ボタン方式回答パネル -->
+            <div id="answer-panel" class="answer-panel">
+              <div id="input-slots-bar" class="input-slots-bar hidden"></div>
+              <div id="answer-buttons-grid" class="answer-buttons-grid"></div>
+              <div id="answer-hint-note" class="answer-hint-note"></div>
+            </div>
+          </div>
+
+          <!-- アクションバー（再生・比較・解決音ナビ・確定・次へ） -->
+          <div class="action-bar">
+            <div class="action-group-left">
+              <button id="btn-replay" class="btn btn-secondary" type="button" title="Space">リプレイ <kbd>Space</kbd></button>
+              <button id="btn-cadence" class="btn btn-secondary" type="button" title="C">カデンツ <kbd>C</kbd></button>
+              <button id="btn-drone-toggle" class="btn btn-toggle" type="button" title="D">ドローン: OFF <kbd>D</kbd></button>
+              <button id="btn-play-user" class="btn btn-secondary hidden" type="button">入力再生</button>
+              <button id="btn-undo" class="btn btn-ghost hidden" type="button" title="Backspace">1音戻す</button>
+              <button id="btn-clear-input" class="btn btn-ghost hidden" type="button">消去</button>
+            </div>
+            <div class="action-group-right">
+              <button id="btn-compare" class="btn btn-secondary hidden" type="button" title="R">比較再生 <kbd>R</kbd></button>
+              <button id="btn-resolve" class="btn btn-secondary hidden" type="button" title="N">解決音ナビ <kbd>N</kbd></button>
+              <button id="btn-auto-advance-toggle" class="btn btn-toggle btn-sm" type="button">自動送り: ON</button>
+              <button id="btn-submit" class="btn btn-primary" type="button" title="Enter">確定 / 出題 <kbd>Enter</kbd></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 下半分：大きく押しやすい簡易鍵盤UI（高さ約42〜48%） -->
+        <div class="practice-bottom">
+          <div class="keyboard-toolbar">
+            <div class="kb-tool-group">
+              <button id="btn-oct-down" class="btn btn-ghost btn-xs" type="button">◀ -1 oct</button>
+              <span id="kb-range-label" class="kb-range-label">C3 〜 C5</span>
+              <button id="btn-oct-up" class="btn btn-ghost btn-xs" type="button">+1 oct ▶</button>
+              <button id="btn-oct-span" class="btn btn-ghost btn-xs" type="button">2オクターブ</button>
+            </div>
+
+            <div class="kb-tool-group" role="group" aria-label="鍵盤ガイド表示">
+              <span class="toolbar-label">ガイド:</span>
+              <button class="guide-btn is-active" data-guide="solfege" type="button">移動ド</button>
+              <button class="guide-btn" data-guide="degree" type="button">度数</button>
+              <button class="guide-btn" data-guide="note" type="button">実音</button>
+              <button class="guide-btn" data-guide="none" type="button">無表示</button>
+            </div>
+
+            <div class="kb-tool-group">
+              <button id="btn-instant-judge" class="btn btn-toggle btn-xs" type="button">単音: 即判定</button>
+              <span id="kb-last-note" class="kb-last-note">試聴可</span>
+            </div>
+          </div>
+
+          <div id="keyboard-container" class="keyboard-container" aria-label="ピアノ鍵盤"></div>
+        </div>
+      </section>
+
+      <!-- ==================== カスタムドリル画面 ==================== -->
+      <section id="view-drill" class="view-panel scroll-panel">
+        <div class="panel-header-row">
+          <div>
+            <h2>カスタムドリル（苦手集中）</h2>
+            <p class="panel-desc">特定の度数・インターバル・コードだけをチェックしてピンポイントで周回できます。</p>
+          </div>
+          <div class="drill-category-tabs">
+            <button class="drill-cat-tab is-active" data-drill-cat="degree" type="button">度数</button>
+            <button class="drill-cat-tab" data-drill-cat="interval" type="button">インターバル</button>
+            <button class="drill-cat-tab" data-drill-cat="chord" type="button">コード</button>
+          </div>
+        </div>
+
+        <div class="drill-actions-bar">
+          <button id="btn-drill-select-weak" class="btn btn-secondary btn-sm" type="button">苦手を自動選択</button>
+          <button id="btn-drill-select-all" class="btn btn-ghost btn-sm" type="button">全選択</button>
+          <button id="btn-drill-clear" class="btn btn-ghost btn-sm" type="button">全解除</button>
+          <button id="btn-drill-apply-start" class="btn btn-primary btn-sm" type="button">この内容で練習を開始</button>
+        </div>
+
+        <div id="drill-items-grid" class="drill-items-grid"></div>
+
+        <div class="card-section">
+          <h3>プリセット保存・呼び出し</h3>
+          <div class="preset-save-row">
+            <input id="drill-preset-name" type="text" maxlength="40" placeholder="例: 3度・4度・7度集中ドリル">
+            <button id="btn-drill-save-preset" class="btn btn-secondary btn-sm" type="button">現在の選択を保存</button>
+          </div>
+          <div id="drill-presets-list" class="drill-presets-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 分析画面 ==================== -->
+      <section id="view-analytics" class="view-panel scroll-panel">
+        <div class="panel-header-row">
+          <div>
+            <h2>学習分析・混同マトリクス</h2>
+            <p class="panel-desc">判定基準：<strong>◎ 即答</strong>（しきい値以内） / <strong>△ 遅い正解</strong>（超過） / <strong>× 不正解</strong></p>
+          </div>
+          <div class="analytics-actions">
+            <button id="btn-export-json" class="btn btn-secondary btn-sm" type="button">JSONエクスポート</button>
+            <label class="btn btn-secondary btn-sm file-btn">
+              JSONインポート
+              <input id="input-import-json" type="file" accept=".json,application/json" hidden>
+            </label>
+            <button id="btn-reset-data" class="btn btn-danger btn-sm" type="button">履歴リセット</button>
+          </div>
+        </div>
+
+        <div id="analytics-summary-grid" class="summary-grid"></div>
+
+        <div class="card-section">
+          <div class="section-head-row">
+            <h3>混同マトリクス（聞き間違いマップ）</h3>
+            <div class="matrix-tabs">
+              <button class="matrix-tab is-active" data-matrix-cat="degree" type="button">度数</button>
+              <button class="matrix-tab" data-matrix-cat="interval" type="button">インターバル</button>
+              <button class="matrix-tab" data-matrix-cat="chord" type="button">コード</button>
+            </div>
+          </div>
+          <p class="panel-desc-sm">行＝出題された正解、列＝自分が答えた項目。対角線（太枠・◎）が正解、それ以外は聞き間違いの傾向を示します。</p>
+          <div id="confusion-matrix-wrap" class="confusion-matrix-wrap"></div>
+        </div>
+
+        <div class="analytics-two-col">
+          <div class="card-section">
+            <h3>弱点優先ランキング</h3>
+            <div id="weakness-ranking-wrap" class="table-wrap"></div>
+          </div>
+          <div class="card-section">
+            <h3>直近の回答履歴（最新25件）</h3>
+            <div id="recent-history-wrap" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 設定画面 ==================== -->
+      <section id="view-settings" class="view-panel scroll-panel">
+        <div class="panel-header-row">
+          <div>
+            <h2>設定</h2>
+            <p class="panel-desc">変更は自動でブラウザ（localStorage）に保存されます。</p>
+          </div>
+        </div>
+        <div id="settings-grid" class="settings-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- アプリ内確認モーダル（confirm()非依存） -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <h3 id="modal-title">確認</h3>
+      <p id="modal-message"></p>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn btn-ghost" type="button">キャンセル</button>
+        <button id="modal-confirm" class="btn btn-danger" type="button">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- スクリプト読込（ビルド不要・依存順） -->
+  <script src="js/piano_samples_config.js"></script>
+  <script src="js/core_theory.js"></script>
+  <script src="js/audio_engine.js"></script>
+  <script src="js/app_ui.js"></script>
+</body>
+</html>
